@@ -68,6 +68,20 @@ void makeDirectories(const std::string& path) {
     if (ec) throw std::runtime_error("cannot create folder " + path + ": " + ec.message());
 }
 
+void truncateFile(const std::string& path, uint64_t size) {
+    std::error_code ec;
+    fs::resize_file(path, size, ec);
+    if (ec) throw std::runtime_error("cannot truncate file " + path + ": " + ec.message());
+}
+
+void removeFile(const std::string& path) {
+    std::error_code ec;
+    if (!fs::remove(path, ec) || ec) {
+        throw std::runtime_error("cannot remove file " + path + ": " +
+                                 (ec ? ec.message() : "file is missing"));
+    }
+}
+
 DynamicArray<std::string> listDirectory(const std::string& path) {
     std::error_code ec;
     fs::directory_iterator it(path, ec);
