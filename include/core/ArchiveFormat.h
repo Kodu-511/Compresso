@@ -52,5 +52,6 @@ DynamicArray<RawEntry> readHeader(std::istream& in);
 
 void writeBlock(std::ostream& out, const BlockHeader& header, const uint8_t* payload);
 bool readBlock(std::istream& in, BlockHeader& header, ByteBuffer& payload);
+bool readLastBlock(std::istream& in, uint64_t headerEnd, BlockHeader& header, ByteBuffer& payload);
 
 }

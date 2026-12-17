@@ -1,6 +1,7 @@
 #include "core/ArchiveFormat.h"
 
 #include <cstring>
+#include <ios>
 #include <istream>
 #include <ostream>
 #include <stdexcept>
@@ -167,6 +168,40 @@ bool readBlock(std::istream& in, BlockHeader& header, ByteBuffer& payload) {
     readBytes(in, payload.data(), header.payloadSize);
 
     uint32_t trailer = readU32(in);
+    uint64_t expected = static_cast<uint64_t>(BlockHeaderSize) + header.payloadSize + 4;
+    if (trailer != expected) throw std::runtime_error("corrupt archive: bad block trailer");
+    return true;
+}
+
+bool readLastBlock(std::istream& in, uint64_t headerEnd, BlockHeader& header, ByteBuffer& payload) {
+    in.clear();
+    in.seekg(0, std::ios::end);
+    if (!in) throw std::runtime_error("archive is truncated or corrupt");
+
+    std::streamoff endPos = in.tellg();
+    if (endPos < 0) throw std::runtime_error("archive is truncated or corrupt");
+    uint64_t fileSize = static_cast<uint64_t>(endPos);
+
+    if (fileSize < headerEnd) throw std::runtime_error("archive is truncated or corrupt");
+    if (fileSize == headerEnd) return false;
+    if (fileSize < headerEnd + 4) throw std::runtime_error("archive is truncated or corrupt");
+
+    in.seekg(static_cast<std::streamoff>(fileSize - 4));
+    if (!in) throw std::runtime_error("archive is truncated or corrupt");
+    uint32_t trailer = readU32(in);
+
+    uint64_t minBlock = static_cast<uint64_t>(BlockHeaderSize) + 4;
+    uint64_t remaining = fileSize - headerEnd;
+    if (trailer < minBlock || trailer > remaining) {
+        throw std::runtime_error("corrupt archive: bad block trailer");
+    }
+
+    in.seekg(static_cast<std::streamoff>(fileSize - trailer));
+    if (!in) throw std::runtime_error("archive is truncated or corrupt");
+    if (!readBlock(in, header, payload)) {
+        throw std::runtime_error("archive is truncated or corrupt");
+    }
+
     uint64_t expected = static_cast<uint64_t>(BlockHeaderSize) + header.payloadSize + 4;
     if (trailer != expected) throw std::runtime_error("corrupt archive: bad block trailer");
     return true;
