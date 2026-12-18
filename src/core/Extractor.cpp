@@ -10,6 +10,7 @@
 #include "ds/HashMap.h"
 #include "ds/LinkedList.h"
 #include "ds/NaryTree.h"
+#include "ds/Stack.h"
 #include "utils/CRC32.h"
 #include "utils/FileUtils.h"
 
@@ -68,10 +69,11 @@ LinkedList<size_t> buildTree(const DynamicArray<RawEntry>& raw, FileTree& tree,
 }
 
 ExtractStats Extractor::extract(const std::string& archivePath, const std::string& outputDir) {
-    std::ifstream archive(archivePath, std::ios::binary);
+    std::fstream archive(archivePath, std::ios::in | std::ios::out | std::ios::binary);
     if (!archive) throw std::runtime_error("cannot open archive: " + archivePath);
 
     DynamicArray<RawEntry> raw = ArchiveFormat::readHeader(archive);
+    uint64_t headerEnd = static_cast<uint64_t>(archive.tellg());
     validateEntries(raw);
 
     FileTree tree;
@@ -110,8 +112,32 @@ ExtractStats Extractor::extract(const std::string& archivePath, const std::strin
     ByteBuffer payload;
     ByteBuffer decoded;
     BlockHeader header;
+    Stack<uint64_t> blocks;
 
-    while (ArchiveFormat::readBlock(archive, header, payload)) {
+    while (true) {
+        std::streamoff position = archive.tellg();
+        if (position < 0) throw std::runtime_error("archive is truncated or corrupt");
+        if (!ArchiveFormat::readBlock(archive, header, payload)) break;
+        blocks.push(static_cast<uint64_t>(position));
+    }
+
+    while (!blocks.empty()) {
+        uint64_t blockStart = blocks.pop();
+        if (!archive.is_open()) {
+            archive.open(archivePath, std::ios::in | std::ios::out | std::ios::binary);
+            if (!archive) throw std::runtime_error("cannot open archive: " + archivePath);
+        }
+        if (!ArchiveFormat::readLastBlock(archive, headerEnd, header, payload)) {
+            throw std::runtime_error("archive is truncated or corrupt");
+        }
+
+        uint64_t blockBytes = static_cast<uint64_t>(ArchiveFormat::BlockHeaderSize) +
+                              header.payloadSize + 4;
+        uint64_t archiveSize = FileUtils::fileSize(archivePath);
+        if (archiveSize < blockBytes || archiveSize - blockBytes != blockStart) {
+            throw std::runtime_error("corrupt archive: bad block trailer");
+        }
+
         if (header.entry >= raw.size() || raw[header.entry].entry.isDirectory) {
             throw std::runtime_error("corrupt archive: block points to a bad entry");
         }
@@ -136,10 +162,14 @@ ExtractStats Extractor::extract(const std::string& archivePath, const std::strin
         current.seekp(static_cast<std::streamoff>(header.offset));
         current.write(reinterpret_cast<const char*>(decoded.data()),
                       static_cast<std::streamsize>(decoded.size()));
+        current.flush();
         if (!current) throw std::runtime_error("failed to write " + paths[header.entry]);
 
         written[header.entry] += header.rawSize;
         stats.bytes += header.rawSize;
+
+        archive.close();
+        FileUtils::truncateFile(archivePath, blockStart);
     }
     current.close();
 
@@ -151,5 +181,8 @@ ExtractStats Extractor::extract(const std::string& archivePath, const std::strin
             throw std::runtime_error("archive is missing data for " + paths[i]);
         }
     }
+
+    archive.close();
+    FileUtils::removeFile(archivePath);
     return stats;
 }
