@@ -53,7 +53,8 @@ int main(int argc, char** argv) {
             ExtractStats stats = extractor.extract(argv[2], outputDir);
             std::cout << "extracted " << stats.files << " file(s), " << stats.folders
                       << " folder(s), " << stats.bytes << " bytes\n"
-                      << "saved to " << outputDir << '\n';
+                      << "saved to " << outputDir << '\n'
+                      << "removed " << argv[2] << '\n';
         } else {
             printUsage();
             return 1;
