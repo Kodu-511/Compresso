@@ -24,7 +24,7 @@ TESTFLAGS := -std=c++17 -Wall -Wextra -g -fsanitize=address,undefined -Iinclude
 
 test: $(TARGET)
 	$(CXX) $(TESTFLAGS) tests/test_ds.cpp -o tests/test_ds
-	$(CXX) $(TESTFLAGS) tests/test_utils.cpp -o tests/test_utils
+	$(CXX) $(TESTFLAGS) tests/test_utils.cpp src/utils/FileUtils.cpp -o tests/test_utils
 	$(CXX) $(TESTFLAGS) tests/test_codec.cpp src/core/BlockCodec.cpp src/core/HuffmanTree.cpp -o tests/test_codec
 	./tests/test_ds
 	./tests/test_utils

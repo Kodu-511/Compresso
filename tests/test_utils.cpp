@@ -1,11 +1,15 @@
 #include <cassert>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
+#include <stdexcept>
+#include <string>
 #include <utility>
 
 #include "ds/DynamicArray.h"
 #include "ds/Graph.h"
 #include "utils/CRC32.h"
+#include "utils/FileUtils.h"
 #include "utils/Sorting.h"
 
 struct IntLess {
@@ -45,6 +49,24 @@ int main() {
     g.addEdge(1, 2);
     LinkedList<size_t> order;
     assert(g.topologicalSort(order) && order.size() == 3);
+
+    const std::string path = "test_utils_tmp.bin";
+    {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out << "abcdefghij";
+    }
+    assert(FileUtils::fileSize(path) == 10);
+    FileUtils::truncateFile(path, 4);
+    assert(FileUtils::fileSize(path) == 4);
+    FileUtils::removeFile(path);
+    assert(FileUtils::kindOf(path) == FileUtils::Kind::Missing);
+    bool threw = false;
+    try {
+        FileUtils::removeFile(path);
+    } catch (const std::runtime_error&) {
+        threw = true;
+    }
+    assert(threw);
 
     std::cout << "utils OK\n";
     return 0;
